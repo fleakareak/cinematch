@@ -1,0 +1,9 @@
+# Python 3.11+ recommended. On Python 3.14 the latest compatible wheels are resolved.
+fastapi>=0.115,<1.0
+uvicorn>=0.34,<1.0
+sqlalchemy>=2.0.36,<3.0
+pydantic[email]>=2.10,<3.0
+pandas>=2.2,<4.0
+numpy>=2.0,<3.0
+scikit-learn>=1.5,<2.0
+python-dotenv>=1.0,<2.0
