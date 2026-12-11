@@ -7,6 +7,8 @@ content-based + collaborative-filtering model.
 
 ![stack](https://img.shields.io/badge/React-18-61dafb) ![stack](https://img.shields.io/badge/TypeScript-5-3178c6) ![stack](https://img.shields.io/badge/FastAPI-0.167-009688) ![stack](https://img.shields.io/badge/scikit--learn-1.10-f7931e)
 
+![CineMatch dashboard](docs/dashboard.jpg)
+
 ## Highlights
 
 - **Dashboard** — greeting, top pick hero, personalised recommendations, "Movies You
