@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import json
 import random
+import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .auth import hash_password
+from .auth import hash_password, verify_password
 from .config import DEMO_EMAIL, DEMO_PASSWORD
 from .database import SessionLocal, init_db
 from .models import (
@@ -109,12 +110,16 @@ def find_poster(slug: str, manifest: dict[str, str]) -> str:
 
 
 def create_users(db: Session) -> tuple[User, list[User]]:
-    synthetic_password = hash_password("viewer-demo-account")
+    # Synthetic viewers exist only to power collaborative filtering. Their
+    # password is intentionally random and their accounts are disabled, so the
+    # seeded ratings cannot be manipulated by signing in as a viewer.
+    synthetic_password = hash_password(secrets.token_urlsafe(48))
     demo = User(
         name=DEMO_NAME,
         email=DEMO_EMAIL,
         hashed_password=hash_password(DEMO_PASSWORD),
         avatar_color="#f97316",
+        is_active=True,
     )
     db.add(demo)
     synthetic: list[User] = []
@@ -124,6 +129,7 @@ def create_users(db: Session) -> tuple[User, list[User]]:
             email=f"viewer{index + 1}@cinematch.app",
             hashed_password=synthetic_password,
             avatar_color=PERSONA_COLORS[index % len(PERSONA_COLORS)],
+            is_active=False,
         )
         db.add(user)
         synthetic.append(user)
@@ -161,6 +167,20 @@ def add_rating(
             watched_at=created_at + timedelta(hours=2),
         )
     )
+
+
+def sync_demo_password(db: Session) -> None:
+    """Apply a changed DEMO_PASSWORD to an existing database.
+
+    Changing the environment variable must not leave the old known password
+    active. A password change also revokes outstanding demo sessions.
+    """
+    demo = db.scalar(select(User).where(User.email == DEMO_EMAIL))
+    if demo is None or verify_password(DEMO_PASSWORD, demo.hashed_password):
+        return
+    demo.hashed_password = hash_password(DEMO_PASSWORD)
+    demo.token_version = (demo.token_version or 0) + 1
+    db.commit()
 
 
 def seed_database(db: Session) -> bool:

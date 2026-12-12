@@ -140,7 +140,7 @@ export function MovieDetailPage() {
                 <a
                   href={movie.trailer_url}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="btn-primary"
                 >
                   <Play className="h-4 w-4 fill-current" /> Watch trailer

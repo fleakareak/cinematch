@@ -5,18 +5,49 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+COMMON_PASSWORDS = {
+    "password",
+    "password1",
+    "password123",
+    "12345678",
+    "123456789",
+    "qwerty123",
+    "letmein1",
+    "iloveyou",
+    "admin123",
+    "welcome1",
+    "cinematch",
+}
+
+
+def _clean_name(value: str) -> str:
+    value = " ".join(value.split())
+    if not value:
+        raise ValueError("Name cannot be blank")
+    if any(ord(character) < 32 for character in value):
+        raise ValueError("Name cannot contain control characters")
+    return value
+
 
 class RegisterIn(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     email: EmailStr
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
     @field_validator("name")
     @classmethod
     def clean_name(cls, value: str) -> str:
-        value = " ".join(value.split())
-        if not value:
-            raise ValueError("Name cannot be blank")
+        return _clean_name(value)
+
+    @field_validator("password")
+    @classmethod
+    def strong_password(cls, value: str) -> str:
+        if value.lower() in COMMON_PASSWORDS:
+            raise ValueError("That password is too common. Choose a unique passphrase.")
+        if not any(character.isalpha() for character in value) or not any(
+            character.isdigit() for character in value
+        ):
+            raise ValueError("Password must include at least one letter and one number.")
         return value
 
 
@@ -135,6 +166,11 @@ class DashboardOut(BaseModel):
 
 class UpdateProfileIn(BaseModel):
     name: str = Field(min_length=2, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        return _clean_name(value)
 
 
 class MessageOut(BaseModel):

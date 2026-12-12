@@ -54,6 +54,7 @@ movie-reco/
 │   │   ├── schemas.py           # request/response validation
 │   │   ├── serializers.py       # per-user movie/profile serialization
 │   │   ├── auth.py              # password hashing + signed tokens
+│   │   ├── security.py          # rate limits, body limits, hardening headers
 │   │   ├── seed.py              # demo viewer, synthetic viewers, catalogue import
 │   │   ├── ml/recommender.py    # TF-IDF, collaborative filtering, hybrid ranking
 │   │   ├── routers/             # auth, movies, users, recommendations endpoints
@@ -74,6 +75,7 @@ movie-reco/
 │   │   └── index.css            # Tailwind + design-system classes
 │   ├── vite.config.ts           # /api and /static proxy to the backend
 │   └── package.json
+├── SECURITY.md                  # threat model and production checklist
 └── README.md
 ```
 
@@ -82,7 +84,7 @@ movie-reco/
 ### Prerequisites
 
 - Python **3.11+** (tested with 3.14)
-- Node.js **18+** (tested with 24) and npm
+- Node.js **20+** (tested with 24) and npm
 
 ### 1. Backend dependencies
 
@@ -250,6 +252,7 @@ token is supplied.
 | POST | `/api/auth/login` | Password login |
 | POST | `/api/auth/demo` | One-click demo session |
 | GET | `/api/auth/me` | Current profile |
+| POST | `/api/auth/logout` | Revoke all outstanding tokens for the account |
 | GET | `/api/movies` | Search, genre/year/rating filters, sort, pagination |
 | GET | `/api/movies/genres` | All genres |
 | GET | `/api/movies/{id}` | Movie detail with your rating/watched state |
@@ -278,13 +281,33 @@ curl -H "Authorization: Bearer <token>" "http://127.0.0.1:8000/api/recommendatio
 
 ## Data model
 
-`users` — profile, PBKDF2 password hash, avatar color.
+`users` — profile, PBKDF2 password hash, avatar color, active flag, token version.
 `genres` / `movie_genres` — many-to-many genre catalogue.
 `movies` — metadata, JSON-encoded cast/keywords, poster/backdrop/trailer URLs, scores.
 `user_preferences` — chosen favorite genres.
 `ratings` — unique `(user_id, movie_id)`, constrained to 1–5.
 `watch_history` — unique `(user_id, movie_id)` with a timestamp.
 `recommendations` — latest generated snapshot per user for audit/debugging.
+
+## Security
+
+The backend ships with defensive defaults; see **[SECURITY.md](SECURITY.md)** for the
+full threat model and production checklist. Key controls:
+
+- Random per-installation signing key in `backend/.secret_key` (never committed), with
+  signed, expiring, revocable bearer tokens.
+- PBKDF2-HMAC-SHA256 with 600,000 iterations, strong password rules and
+  timing-safe login failures.
+- Per-IP rate limits, progressive login lockouts, 64 KiB request-body limits and
+  escaped search patterns.
+- Strict per-user authorization, deactivated synthetic viewers and foreign-key
+  enforcement.
+- Trusted-host validation, explicit CORS, CSP and hardening headers, `no-store` API
+  caching, generic errors and no echoed secrets.
+
+For a public deployment, set `ALLOWED_HOSTS` and a strong `SECRET_KEY`, run behind
+HTTPS with `HTTPS_ONLY=true`, and set `ALLOW_DEMO_LOGIN=false` or a strong
+`DEMO_PASSWORD`. Disable docs too if they are not needed.
 
 ## Configuration
 
@@ -293,14 +316,25 @@ Copy `backend/.env.example` to `backend/.env` to override defaults:
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | `sqlite:///backend/movie_reco.db` | Any SQLAlchemy URL |
-| `SECRET_KEY` | dev placeholder | **Change for any real deployment** |
-| `TOKEN_EXPIRE_DAYS` | `7` | Bearer-token lifetime |
-| `CORS_ORIGINS` | local Vite origins | Comma-separated allowed origins |
-| `DEMO_EMAIL` / `DEMO_PASSWORD` | `demo@cinematch.app` / `demo1234` | Seeded demo identity |
+| `SECRET_KEY` | auto-generated | At least 32 chars when set; stored in `backend/.secret_key` otherwise |
+| `TOKEN_EXPIRE_DAYS` | `7` | Bearer-token lifetime (1–30 days) |
+| `CORS_ORIGINS` | local Vite origins | Explicit comma-separated origins; wildcards rejected |
+| `ALLOWED_HOSTS` | `127.0.0.1,localhost,testserver` | **Set your domain before deploying** |
+| `HTTPS_ONLY` | `false` | Redirect HTTP to HTTPS when behind TLS |
+| `TRUST_PROXY_HEADERS` | `false` | Only enable behind a trusted proxy |
+| `ALLOW_DEMO_LOGIN` | `true` | Disable for production |
+| `ALLOW_REGISTRATION` | `true` | Disable to make registration invite-only |
+| `ENABLE_DOCS` | `true` | Set `false` to hide `/docs` and `/openapi.json` |
+| `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | Login / register / demo per IP |
+| `ML_RATE_LIMIT_PER_MINUTE` | `120` | Recommendations / dashboard per IP |
+| `API_RATE_LIMIT_PER_MINUTE` | `300` | All other API routes per IP |
+| `MAX_REQUEST_BYTES` | `65536` | Maximum request body size |
+| `DEMO_EMAIL` / `DEMO_PASSWORD` | `demo@cinematch.app` / `demo1234` | Demo identity; password changes apply next restart and revoke demo tokens |
 
 The frontend uses `/api` by default. Set `VITE_API_URL` (for example
 `http://127.0.0.1:8000/api`) if you host the frontend separately instead of using the
-Vite proxy.
+Vite proxy. If you do, add that origin to `CORS_ORIGINS` and to the CSP
+`connect-src` directive in `backend/app/security.py`.
 
 ## Posters
 

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   AtSign,
@@ -26,9 +26,15 @@ const SHOWCASE = [
 
 export function AuthPage() {
   const { user, login, register, demoLogin } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = (location.state as { from?: string } | null)?.from ?? "/";
+  const requestedPath = (location.state as { from?: string } | null)?.from;
+  const redirectTo =
+    requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+      ? requestedPath
+      : "/";
+  // The redirect guard below fires as soon as the session is adopted. Keeping
+  // the destination in state avoids racing an imperative navigate() call.
+  const [destination, setDestination] = useState(redirectTo);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -38,7 +44,7 @@ export function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  if (user) return <Navigate to={destination} replace />;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -47,12 +53,14 @@ export function AuthPage() {
     try {
       if (mode === "register") {
         if (name.trim().length < 2) throw new Error("Please tell us your name.");
-        if (password.length < 6) throw new Error("Password must be at least 6 characters.");
+        if (password.length < 8) throw new Error("Password must be at least 8 characters.");
+        if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password))
+          throw new Error("Password must include at least one letter and one number.");
+        setDestination("/preferences?welcome=1");
         await register(name.trim(), email.trim(), password);
-        navigate("/preferences?welcome=1", { replace: true });
       } else {
+        setDestination(redirectTo);
         await login(email.trim(), password);
-        navigate(redirectTo, { replace: true });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to sign in. Try again.");
@@ -65,8 +73,8 @@ export function AuthPage() {
     setError("");
     setDemoLoading(true);
     try {
+      setDestination(redirectTo);
       await demoLogin();
-      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to open the demo.");
     } finally {
@@ -243,10 +251,10 @@ export function AuthPage() {
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder={mode === "register" ? "Create a password (6+ characters)" : "Password"}
+                  placeholder={mode === "register" ? "Create a password (8+ characters)" : "Password"}
                   autoComplete={mode === "login" ? "current-password" : "new-password"}
                   required
-                  minLength={6}
+                  minLength={8}
                   className="input-field pr-11"
                 />
                 <button

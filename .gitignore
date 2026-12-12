@@ -3,8 +3,11 @@
 __pycache__/
 *.py[cod]
 backend/.env
+backend/.secret_key
 backend/*.db
 backend/*.db-journal
+backend/*.db-wal
+backend/*.db-shm
 
 # Frontend
 frontend/node_modules/

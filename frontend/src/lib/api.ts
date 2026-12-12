@@ -96,6 +96,8 @@ export const api = {
       }),
     demo: () => request<AuthResponse>("/auth/demo", { method: "POST" }),
     me: () => request<UserProfile>("/auth/me"),
+    logout: () =>
+      request<{ message: string }>("/auth/logout", { method: "POST" }),
   },
   movies: {
     list: (filters: MovieFilters = {}) =>

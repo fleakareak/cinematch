@@ -94,6 +94,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [adoptSession]);
 
   const logout = useCallback(() => {
+    // Revoke the server-side token before discarding it locally. The request
+    // captures the current token synchronously, so clearing afterwards is safe.
+    void api.auth.logout().catch(() => undefined);
     clearSession();
   }, [clearSession]);
 

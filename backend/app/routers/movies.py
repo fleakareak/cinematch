@@ -55,7 +55,7 @@ def list_movies(
     min_rating: float = Query(0, ge=0, le=10),
     sort: Literal["popularity", "rating", "release_date", "title"] = "popularity",
     limit: int = Query(24, ge=1, le=60),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=10_000),
 ) -> dict:
     if year_from is not None and year_to is not None and year_from > year_to:
         raise HTTPException(status_code=422, detail="year_from cannot be greater than year_to")
@@ -64,6 +64,11 @@ def list_movies(
     for raw in genres:
         for value in raw.split(","):
             cleaned = value.strip()
+            if len(cleaned) > 50:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Genre names must be 50 characters or fewer.",
+                )
             if cleaned and cleaned not in selected_genres:
                 selected_genres.append(cleaned)
     if len(selected_genres) > 8:
@@ -71,8 +76,15 @@ def list_movies(
 
     filters = []
     if search and search.strip():
-        term = f"%{search.strip()}%"
-        filters.append(Movie.title.ilike(term))
+        # Escape LIKE wildcards so user input is matched literally rather than
+        # expanding into patterns that scan the entire catalogue.
+        escaped = (
+            search.strip()
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        filters.append(Movie.title.ilike(f"%{escaped}%", escape="\\"))
     if selected_genres:
         filters.append(Movie.genres.any(Genre.name.in_(selected_genres)))
     if year_from is not None:
